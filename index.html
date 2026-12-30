@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新三国 T² 环面非欧地图</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#06060f;color:#ccc;font-family:'Noto Sans CJK SC','Microsoft YaHei',sans-serif;overflow:hidden}
+#topbar{position:absolute;top:0;left:0;right:0;z-index:10;background:rgba(6,6,15,0.93);padding:8px 14px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #1a1a2e;font-size:12px}
+#topbar h1{font-size:15px;color:#fff;white-space:nowrap;letter-spacing:1px}
+#topbar .stat b{color:#0f0;font-size:13px}
+#topbar .hint{color:#555;font-size:10px;margin-left:auto}
+#panel{position:absolute;top:52px;right:0;bottom:28px;width:340px;background:rgba(6,6,15,0.93);border-left:1px solid #1a1a2e;overflow-y:auto;z-index:5;padding:10px;font-size:10px;transition:transform 0.3s}
+#panel.hidden{transform:translateX(100%)}
+#panel h3{color:#fff;font-size:12px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #222}
+#panel .filters{margin-bottom:6px}
+#panel .filters button{font-size:9px;padding:2px 7px;margin:1px;cursor:pointer;background:#1a1a2e;color:#aaa;border:1px solid #333;border-radius:2px}
+#panel .filters button:hover{background:#2a2a3e;color:#fff}
+#panel .filters button.active{background:#334;color:#ff0;border-color:#ff0}
+.c-row{cursor:pointer;padding:4px 6px;margin:1px 0;border-radius:2px;border-left:3px solid #444;font-size:9px;transition:all 0.15s}
+.c-row:hover{background:rgba(255,255,255,0.05)}
+.c-row.selected{background:rgba(255,255,100,0.1);border-left-color:#ff0}
+.c-row .err{float:right;font-weight:bold;font-size:10px}
+.c-row .meta{color:#555;font-size:8px}
+.c-row .img-tag{color:#ff0;font-size:8px}
+#detail{position:absolute;bottom:0;left:0;right:340px;background:rgba(6,6,15,0.95);border-top:1px solid #1a1a2e;padding:8px 14px;z-index:6;font-size:10px;max-height:180px;overflow-y:auto;display:none;transition:right 0.3s}
+#detail.expanded{right:0}
+#detail h4{color:#ff0;margin-bottom:2px;font-size:11px}
+#detail a{color:#5af;text-decoration:none}
+#detail a:hover{text-decoration:underline}
+#detail .ts{color:#888;font-size:9px}
+#toggle-btn{position:absolute;top:58px;right:348px;z-index:10;background:#1a1a2e;color:#fff;border:1px solid #333;padding:3px 8px;cursor:pointer;font-size:9px;border-radius:2px;transition:right 0.3s}
+#toggle-btn.shifted{right:8px}
+#legend{position:absolute;bottom:36px;right:348px;z-index:6;font-size:9px;background:rgba(6,6,15,0.85);padding:6px 10px;border-radius:3px;border:1px solid #1a1a2e;transition:right 0.3s}
+#legend.shifted{right:8px}
+.legend-item{display:flex;align-items:center;gap:5px;margin:1px 0}
+.legend-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+#tooltip{position:absolute;pointer-events:none;background:rgba(0,0,0,0.92);color:#fff;padding:6px 10px;border-radius:3px;font-size:10px;z-index:20;display:none;max-width:320px;border:1px solid #333}
+::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-track{background:#0a0a14} ::-webkit-scrollbar-thumb{background:#333;border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>◈ 新三国 T² 环面非欧地图</h1>
+  <span class="stat">地点<b>30</b></span>
+  <span class="stat">方向约束<b id="s-dir">-</b></span>
+  <span class="stat">满足<b id="s-ok" style="color:#0f0">-</b></span>
+  <span class="stat">误差均值<b id="s-mean">-</b></span>
+  <span class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停/点击弧线看详情</span>
+</div>
+
+<div id="panel">
+  <h3>约束列表</h3>
+  <div class="filters">
+    <button onclick="filter('all')" class="active" id="btn-all">全部</button>
+    <button onclick="filter('paradox')" id="btn-paradox">核心悖论</button>
+    <button onclick="filter('base')" id="btn-base">基础方向</button>
+    <button onclick="filter('adj')" id="btn-adj">等同/相邻</button>
+  </div>
+  <div id="clist"></div>
+</div>
+
+<button id="toggle-btn" onclick="togglePanel()">☰</button>
+
+<div id="legend">
+  <div class="legend-item"><span class="legend-dot" style="background:#ff4444"></span>中原核 (洛阳/长安/徐州/小沛/芒砀山)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#4488ff"></span>东核 (陈留/虎牢关/当阳)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#44cc44"></span>东南核 (许昌/兖州/渭水)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#aa44cc"></span>南核 (荆州/南郡/夷陵)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#ff8844"></span>汉中核 (汉中/关中)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#aaa"></span>其他</div>
+  <div style="margin-top:3px;font-size:8px"><span style="color:#0f0">■</span>&lt;30° <span style="color:#fa0">■</span>30-60° <span style="color:#f44">■</span>&gt;60°</div>
+</div>
+
+<div id="detail"><div id="detail-inner"></div></div>
+<div id="tooltip"></div>
+
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+
+<script>
+// ============================================================
+// Data
+// ============================================================
+const NAMES = ['洛阳','长安','许昌','陈留','徐州','小沛','冀州','荆州','汉中','西凉',
+    '江东','芒砀山','虎牢关','当阳','官渡','渭水','兖州','潼关','汝南','白马',
+    '南郡','夷陵','合肥','建康','黎阳','关中','襄阳','宛城','涿郡','益州'];
+const NI = Object.fromEntries(NAMES.map((n,i)=>[n,i]));
+
+// Declustered T² coordinates (original + small offsets for readability in 3D)
+const RAW = [
+    [0.4515,0.5764],[0.4527,0.5768],[0.4528,0.3638],[0.5837,0.5796],
+    [0.4522,0.5772],[0.4521,0.5771],[0.4518,0.1526],[0.4373,0.2321],
+    [0.4521,0.4795],[0.4536,0.5624],[0.8875,0.2322],[0.4520,0.5771],
+    [0.5838,0.5799],[0.5838,0.5798],[0.4522,0.7600],[0.4526,0.3638],
+    [0.4527,0.3636],[0.2760,0.7351],[0.4518,0.4694],[0.5844,0.7597],
+    [0.4385,0.2326],[0.4337,0.2321],[0.9400,0.1939],[0.9416,0.2323],
+    [0.4560,0.7799],[0.4521,0.4793],[0.4275,0.3506],[0.4505,0.4501],
+    [0.4515,0.8999],[0.4300,0.1000],
+];
+
+// Cluster definitions
+const CL = {
+    '中原核':['洛阳','长安','徐州','小沛','芒砀山'],
+    '东核':['陈留','虎牢关','当阳'],
+    '东南核':['许昌','兖州','渭水'],
+    '南核':['荆州','南郡','夷陵'],
+    '汉中核':['汉中','关中'],
+};
+const CLR = {'中原核':0xff4444,'东核':0x4488ff,'东南核':0x44cc44,'南核':0xaa44cc,'汉中核':0xff8844,'其他':0xaaaaaa};
+function clrOf(n){for(const[k,v]of Object.entries(CL))if(v.includes(n))return CLR[k];return CLR['其他'];}
+function clrHex(n){return '#'+clrOf(n).toString(16).padStart(6,'0');}
+
+const DIRS = {N:0,NE:Math.PI/4,E:Math.PI/2,SE:3*Math.PI/4,S:Math.PI,SW:5*Math.PI/4,W:3*Math.PI/2,NW:7*Math.PI/4};
+
+const BV = {
+    6:'BV1TgSoYTEHe',8:'BV1XKDWY9EQQ',9:'BV1K2DLYsE4a',13:'BV1edUKYzEEJ',
+    14:'BV1p2mfYYEnz',29:'BV1QsqfYHE8G',36:'BV1qT6aYfEio',43:'BV1ujcGeyEr5',
+    44:'BV1dBche3Eur',49:'BV1ybfpYbEqo',64:'BV12KADeQEhN',69:'BV1WQ9fYDE9g',
+    72:'BV1i4QGYeE6Y',81:'BV1p4ZAYNEZT',82:'BV1nKZpYnEXy',90:'BV1jNogYzEFd',
+    98:'BV14hVjzVEit',111:'BV1ctjBziEV1',135:'BV1MNupzDE8a',138:'BV1xug7ziEEt',
+    144:'BV1VphTzzEAK',152:'BV1wZYxzLEkK',155:'BV1EPeHzfE3E',182:'BV1RDWHzcEWf',
+    186:'BV1R2xFz3E3n',198:'BV14XyVB8EJL',210:'BV1YgmSB2EkN',212:'BV1aWqvB5EcJ',
+    215:'BV1SyBbBbESV',
+};
+
+// DIR constraints: {a,b,d,e,img:[dx,dy],ep,ts,note,tag}
+const DIR = [
+    {a:'洛阳',d:'E',b:'陈留',e:0,img:[0,0],ep:6,ts:36,note:'陈留在洛阳东',tag:'base'},
+    {a:'虎牢关',d:'W',b:'陈留',e:0,img:[-1,0],ep:8,ts:3,note:'虎牢关在陈留西',tag:'base'},
+    {a:'白马',d:'N',b:'陈留',e:0,img:[0,1],ep:9,ts:104,note:'白马在陈留北',tag:'base'},
+    {a:'长安',d:'W',b:'洛阳',e:0,img:[-1,0],ep:36,ts:9,note:'长安在洛阳西',tag:'base'},
+    {a:'芒砀山',d:'E',b:'长安',e:0,img:[1,0],ep:36,ts:5,note:'芒砀山在长安洛阳间①(长安东)',tag:'paradox'},
+    {a:'芒砀山',d:'W',b:'洛阳',e:0,img:[-1,0],ep:36,ts:5,note:'芒砀山在长安洛阳间②(洛阳西)',tag:'paradox'},
+    {a:'冀州',d:'N',b:'徐州',e:1,img:[0,1],ep:29,ts:11,note:'袁绍(冀州)在徐州北',tag:'base'},
+    {a:'江东',d:'E',b:'徐州',e:31,img:[1,0],ep:29,ts:11,note:'袁术(江东)在徐州东',tag:'base'},
+    {a:'荆州',d:'W',b:'冀州',e:12,img:[-1,0],ep:82,ts:21,note:'冀州向西直达荆州',tag:'paradox'},
+    {a:'汝南',d:'N',b:'冀州',e:1,img:[0,1],ep:81,ts:3,note:'过了黄河向北到汝南',tag:'paradox'},
+    {a:'冀州',d:'S',b:'汝南',e:1,img:[0,-1],ep:81,ts:9,note:'过了汝南到冀州',tag:'paradox'},
+    {a:'许昌',d:'S',b:'西凉',e:0,img:[0,-1],ep:135,ts:13,note:'西凉南下奔袭许昌',tag:'paradox'},
+    {a:'小沛',d:'N',b:'徐州',e:0,img:[0,1],ep:43,ts:34,note:'小沛是徐州北大门',tag:'paradox'},
+    {a:'小沛',d:'S',b:'徐州',e:0,img:[0,-1],ep:43,ts:34,note:'小沛在徐州南(南门入)',tag:'paradox'},
+    {a:'当阳',d:'N',b:'冀州',e:21,img:[0,1],ep:98,ts:116,note:'当阳乃冀州辖',tag:'base'},
+    {a:'荆州',d:'E',b:'兖州',e:12,img:[1,0],ep:90,ts:12,note:'从兖州东进可抵荆州',tag:'paradox'},
+    {a:'渭水',d:'W',b:'许昌',e:0,img:[-1,0],ep:182,ts:977,note:'渭水在许昌附近',tag:'paradox'},
+    {a:'渭水',d:'S',b:'汉中',e:2,img:[0,-1],ep:212,ts:563,note:'渭河在汉中附近',tag:'base'},
+    {a:'襄阳',d:'S',b:'洛阳',e:0,img:[0,-1],ep:215,ts:182,note:'襄阳在中原(洛阳南)',tag:'base'},
+    {a:'建康',d:'E',b:'荆州',e:12,img:[1,0],ep:152,ts:137,note:'建康在荆襄东',tag:'base'},
+    {a:'合肥',d:'N',b:'建康',e:1,img:[0,1],ep:155,ts:148,note:'合肥在建康北',tag:'base'},
+    {a:'江东',d:'E',b:'荆州',e:0,img:[1,0],ep:111,ts:11,note:'江东在荆襄东',tag:'base'},
+    {a:'荆州',d:'W',b:'江东',e:0,img:[-1,0],ep:198,ts:124,note:'荆州到江东陆路直达(不需渡江)',tag:'paradox'},
+    {a:'合肥',d:'W',b:'南郡',e:0,img:[-1,0],ep:144,ts:40,note:'南郡到合肥极速可达',tag:'base'},
+    {a:'潼关',d:'NW',b:'长安',e:0,img:[-1,1],ep:186,ts:684,note:'潼关在长安西北',tag:'paradox'},
+    {a:'涿郡',d:'N',b:'徐州',e:0,img:[0,1],ep:64,ts:136,note:'幽州(涿郡)在徐州北',tag:'base'},
+    {a:'洛阳',d:'E',b:'虎牢关',e:0,img:[0,0],ep:14,ts:22,note:'洛阳在虎牢关东(必经)',tag:'base'},
+    {a:'南郡',d:'N',b:'荆州',e:0,img:[0,0],ep:138,ts:24,note:'取荆州必先取南郡',tag:'base'},
+    {a:'夷陵',d:'W',b:'南郡',e:0,img:[-1,0],ep:138,ts:29,note:'南郡夷陵犄角',tag:'base'},
+    {a:'长安',d:'N',b:'汉中',e:0,img:[0,1],ep:210,ts:1163,note:'汉中南面长安(居高临下)',tag:'paradox'},
+    {a:'洛阳',d:'N',b:'汉中',e:0,img:[0,1],ep:210,ts:1163,note:'汉中南面洛阳',tag:'paradox'},
+    {a:'许昌',d:'N',b:'汉中',e:2,img:[0,1],ep:210,ts:1163,note:'汉中南取许昌(跳过关中)',tag:'paradox'},
+    {a:'官渡',d:'N',b:'许昌',e:0,img:[0,1],ep:69,ts:21,note:'官渡在许昌北',tag:'base'},
+    {a:'黎阳',d:'N',b:'官渡',e:0,img:[0,1],ep:69,ts:21,note:'黎阳在官渡北',tag:'base'},
+    {a:'宛城',d:'S',b:'洛阳',e:1,img:[0,-1],ep:49,ts:4,note:'宛城在洛阳南',tag:'base'},
+    {a:'西凉',d:'NW',b:'长安',e:0,img:[-1,1],ep:6,ts:36,note:'西凉在长安西北',tag:'base'},
+];
+
+const AI = [ // ADJ/IDENT: {type,a,b,d,ep,ts,note}
+    {type:'ADJ',a:'芒砀山',b:'徐州',d:0,ep:72,ts:10,note:'芒砀山在徐州边上'},
+    {type:'ADJ',a:'芒砀山',b:'长安',d:0,ep:36,ts:5,note:'芒砀山近长安'},
+    {type:'ADJ',a:'芒砀山',b:'洛阳',d:0,ep:36,ts:5,note:'芒砀山近洛阳'},
+    {type:'ADJ',a:'小沛',b:'徐州',d:0,ep:44,ts:57,note:'小沛是徐州屏障(唇亡齿寒)'},
+    {type:'ADJ',a:'南郡',b:'荆州',d:0.01,ep:138,ts:24,note:'取荆州必先取南郡'},
+    {type:'ADJ',a:'南郡',b:'夷陵',d:0.01,ep:138,ts:29,note:'南郡夷陵互为犄角'},
+    {type:'IDENT',a:'许昌',b:'兖州',d:0,ep:36,ts:12,note:'许昌=兖州(许都在兖州)'},
+    {type:'IDENT',a:'当阳',b:'虎牢关',d:0,ep:13,ts:36,note:'当阳=虎牢关(城门写着当阳)'},
+    {type:'IDENT',a:'当阳',b:'陈留',d:0,ep:13,ts:31,note:'当阳=陈留(联军无声挪移)'},
+    {type:'IDENT',a:'渭水',b:'许昌',d:0,ep:182,ts:976,note:'渭水=许昌(在许昌附近)'},
+    {type:'IDENT',a:'汉中',b:'关中',d:0,ep:212,ts:563,note:'汉中=关中(关中不存在,被汉中吞并)'},
+];
+
+// ============================================================
+// THREE.JS
+// ============================================================
+const W = window.innerWidth, H = window.innerHeight;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060812);
+scene.fog = new THREE.FogExp2(0x060812, 0.00015);
+
+const camera = new THREE.PerspectiveCamera(45, W/H, 0.5, 50);
+camera.position.set(5.5, 3, 7);
+camera.lookAt(0,0,0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setSize(W,H); renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 3; controls.maxDistance = 16;
+controls.target.set(0,0,0); controls.autoRotate = true; controls.autoRotateSpeed = 0.3;
+
+// Lighting
+scene.add(new THREE.AmbientLight(0x223355, 2));
+const key = new THREE.DirectionalLight(0xffeedd, 3); key.position.set(8,6,4); scene.add(key);
+const rim = new THREE.DirectionalLight(0x4466cc, 1.5); rim.position.set(-4,-2,-3); scene.add(rim);
+const topLight = new THREE.DirectionalLight(0xaaccff, 1); topLight.position.set(0,8,0); scene.add(topLight);
+
+// Particle stars
+const starGeo = new THREE.BufferGeometry();
+const starVerts = new Float32Array(2000*3);
+for(let i=0;i<2000;i++){starVerts[i*3]=(Math.random()-0.5)*30;starVerts[i*3+1]=(Math.random()-0.5)*20;starVerts[i*3+2]=(Math.random()-0.5)*20;}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starVerts,3));
+const starMat = new THREE.PointsMaterial({color:0x8899cc, size:0.03, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false});
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ============================================================
+// TORUS
+// ============================================================
+const R=2.5, TR=0.8;
+const torusGeo = new THREE.TorusGeometry(R, TR, 128, 64);
+const torusMat = new THREE.MeshStandardMaterial({color:0x111133, roughness:0.6, metalness:0.4, transparent:true, opacity:0.65});
+const torus = new THREE.Mesh(torusGeo, torusMat);
+scene.add(torus);
+
+// Wireframe
+const wfGeo = new THREE.TorusGeometry(R, TR*1.002, 80, 32);
+const wf = new THREE.LineSegments(new THREE.WireframeGeometry(wfGeo), new THREE.LineBasicMaterial({color:0x334477, transparent:true, opacity:0.12}));
+scene.add(wf);
+
+// Glow ring for fundamental domain boundary
+const ringGeo = new THREE.TorusGeometry(R, TR*1.04, 16, 120);
+const ringMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.03});
+scene.add(new THREE.Mesh(ringGeo, ringMat));
+
+// ============================================================
+// MAP TO TORUS SURFACE
+// ============================================================
+function t2world(x,y){
+    const u=x*Math.PI*2, v=y*Math.PI*2;
+    return new THREE.Vector3((R+TR*Math.cos(v))*Math.cos(u), (R+TR*Math.cos(v))*Math.sin(u), TR*Math.sin(v));
+}
+
+// Decluster: add tiny offsets to co-located nodes for readability
+function decluster(){
+    const pos = RAW.map(r=>[...r]);
+    // Middle cluster: 洛阳,长安,徐州,小沛,芒砀山 all near (0.45,0.58)
+    const mid = ['洛阳','长安','徐州','小沛','芒砀山'];
+    const offsets = [[0,0],[-0.008,0.005],[0.008,0.005],[-0.005,-0.008],[0.005,-0.008]];
+    mid.forEach((n,i)=>{const j=NI[n];pos[j][0]+=offsets[i][0];pos[j][1]+=offsets[i][1];});
+    // East cluster
+    const east = ['陈留','虎牢关','当阳'];
+    const eoffs = [[0,-0.006],[0.005,0.003],[-0.005,0.003]];
+    east.forEach((n,i)=>{const j=NI[n];pos[j][0]+=eoffs[i][0];pos[j][1]+=eoffs[i][1];});
+    // SE cluster
+    const se = ['许昌','兖州','渭水'];
+    const soffs = [[0,-0.005],[0.005,0.002],[-0.005,0.003]];
+    se.forEach((n,i)=>{const j=NI[n];pos[j][0]+=soffs[i][0];pos[j][1]+=soffs[i][1];});
+    return pos;
+}
+const COORDS = decluster();
+
+// ============================================================
+// IDENT + CO-LOCATED GROUPS — shared labels
+// ============================================================
+// Groups of names that refer to the same point or are co-located
+// Each group has a primary anchor coordinate and a combined display name
+const IDENT_GROUPS = [
+    {names:['当阳','虎牢关','陈留'], anchor:'陈留', color:0x4488ff},
+    {names:['许昌','兖州','渭水'], anchor:'许昌', color:0x44cc44},
+    {names:['汉中','关中'], anchor:'汉中', color:0xff8844},
+];
+// Track which names are handled by groups
+const groupedNames = new Set();
+IDENT_GROUPS.forEach(g=>g.names.forEach(n=>groupedNames.add(n)));
+
+// ============================================================
+// PLACE MARKERS
+// ============================================================
+const placeGroup = new THREE.Group(); scene.add(placeGroup);
+const markers = [];
+
+function makeLabel(text, pos, color, scale){
+    const cvs=document.createElement('canvas');cvs.width=512;cvs.height=128;
+    const ctx=cvs.getContext('2d');
+    ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(4,8,504,112);
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.strokeRect(4,8,504,112);
+    ctx.fillStyle='#fff';ctx.font='bold 44px "Noto Sans CJK SC","Microsoft YaHei",sans-serif';ctx.textAlign='center';
+    ctx.fillText(text,256,82);
+    const tex=new THREE.CanvasTexture(cvs);tex.minFilter=THREE.LinearFilter;
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false,depthWrite:false}));
+    sp.position.copy(pos);sp.scale.set(scale,scale*0.25,1);return sp;
+}
+
+// Draw IDENT groups as single combined markers
+IDENT_GROUPS.forEach(g=>{
+    const ai=NI[g.anchor];
+    const p=t2world(COORDS[ai][0], COORDS[ai][1]);
+    // Glow
+    const glGeo=new THREE.SphereGeometry(0.12,24,16);
+    const glMat=new THREE.MeshBasicMaterial({color:g.color,transparent:true,opacity:0.35,blending:THREE.AdditiveBlending,depthWrite:false});
+    const glow=new THREE.Mesh(glGeo,glMat);glow.position.copy(p);placeGroup.add(glow);
+    // Core
+    const sGeo=new THREE.SphereGeometry(0.07,24,16);
+    const sMat=new THREE.MeshStandardMaterial({color:g.color,roughness:0.2,metalness:0.3,emissive:g.color,emissiveIntensity:0.5});
+    const sphere=new THREE.Mesh(sGeo,sMat);sphere.position.copy(p);sphere.castShadow=true;
+    placeGroup.add(sphere);markers.push(sphere);
+    // Combined label with emoji connector
+    const label=g.names.join('·');
+    const normal=p.clone().normalize();
+    const sp=makeLabel(label, p.clone().add(normal.multiplyScalar(0.2)), '#'+g.color.toString(16).padStart(6,'0'), 1.0);
+    placeGroup.add(sp);
+});
+
+// Draw individual places (not in IDENT groups)
+for(let i=0;i<NAMES.length;i++){
+    if(groupedNames.has(NAMES[i])) continue;
+    const p=t2world(COORDS[i][0], COORDS[i][1]);
+    const col=clrOf(NAMES[i]);
+    const hex='#'+col.toString(16).padStart(6,'0');
+    // Glow
+    const glGeo=new THREE.SphereGeometry(0.08,16,12);
+    const glMat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.3,blending:THREE.AdditiveBlending,depthWrite:false});
+    const glow=new THREE.Mesh(glGeo,glMat);glow.position.copy(p);placeGroup.add(glow);
+    // Core
+    const sGeo=new THREE.SphereGeometry(0.045,16,12);
+    const sMat=new THREE.MeshStandardMaterial({color:col,roughness:0.2,metalness:0.3,emissive:col,emissiveIntensity:0.4});
+    const sphere=new THREE.Mesh(sGeo,sMat);sphere.position.copy(p);sphere.castShadow=true;
+    sphere.userData={pi:i,name:NAMES[i]};placeGroup.add(sphere);markers.push(sphere);
+    // Label
+    const normal=p.clone().normalize();
+    const sp=makeLabel(NAMES[i], p.clone().add(normal.multiplyScalar(0.16)), hex, 0.55);
+    placeGroup.add(sp);
+}
+
+// ============================================================
+// GHOST IMAGES
+// ============================================================
+const ghostGroup = new THREE.Group(); scene.add(ghostGroup);
+// Ghosts for IDENT groups (one anchor point)
+IDENT_GROUPS.forEach(g=>{
+    const ai=NI[g.anchor];
+    for(let dx=-1;dx<=1;dx++){
+        for(let dy=-1;dy<=1;dy++){
+            if(dx===0&&dy===0) continue;
+            const p=t2world(COORDS[ai][0]+dx, COORDS[ai][1]+dy);
+            const geo=new THREE.SphereGeometry(0.035,6,4);
+            const mat=new THREE.MeshBasicMaterial({color:g.color,transparent:true,opacity:0.2,depthWrite:false});
+            ghostGroup.add(new THREE.Mesh(geo,mat)).position.copy(p);
+        }
+    }
+});
+// Ghosts for individual places
+for(let i=0;i<NAMES.length;i++){
+    if(groupedNames.has(NAMES[i])) continue;
+    const col=clrOf(NAMES[i]);
+    for(let dx=-1;dx<=1;dx++){
+        for(let dy=-1;dy<=1;dy++){
+            if(dx===0&&dy===0) continue;
+            const p=t2world(COORDS[i][0]+dx, COORDS[i][1]+dy);
+            const geo=new THREE.SphereGeometry(0.025,6,4);
+            const mat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.18,depthWrite:false});
+            ghostGroup.add(new THREE.Mesh(geo,mat)).position.copy(p);
+        }
+    }
+}
+
+// ============================================================
+// CONSTRAINT ARCS
+// ============================================================
+const arcGroup = new THREE.Group(); scene.add(arcGroup);
+const allArcs = [];
+
+function makeArcTube(from, to, color, opacity, radius){
+    const mid = from.clone().add(to).multiplyScalar(0.5);
+    const dir = mid.clone().normalize();
+    mid.add(dir.multiplyScalar(TR*0.3));
+    const curve = new THREE.QuadraticBezierCurve3(from.clone(), mid, to.clone());
+    const geo = new THREE.TubeGeometry(curve, 50, radius, 8, false);
+    const mat = new THREE.MeshStandardMaterial({color, roughness:0.35, metalness:0.15, transparent:true, opacity, emissive:color, emissiveIntensity:0.5, depthTest:true});
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 1;
+    return mesh;
+}
+
+// Draw DIR arcs
+DIR.forEach((c,idx)=>{
+    const ai=NI[c.a], bi=NI[c.b];
+    const pA = t2world(COORDS[ai][0], COORDS[ai][1]);
+    const pB = t2world(COORDS[bi][0]+c.img[0], COORDS[bi][1]+c.img[1]);
+    let clr;
+    if(c.e<5) clr=0x00ff44; else if(c.e<15) clr=0x66ff22;
+    else if(c.e<30) clr=0xaaff00; else if(c.e<60) clr=0xffaa00; else clr=0xff3333;
+    const mesh = makeArcTube(pA,pB,clr,0.55,0.03);
+    mesh.userData = {ci:idx, type:'DIR'};
+    arcGroup.add(mesh); allArcs.push(mesh);
+
+    // Arrow indicator at midpoint
+    const mpt = pA.clone().add(pB).multiplyScalar(0.5);
+    const md = mpt.clone().normalize(); mpt.add(md.multiplyScalar(TR*0.3));
+    const arrowGeo = new THREE.ConeGeometry(0.06, 0.15, 8, 6);
+    const arrowMat = new THREE.MeshStandardMaterial({color:clr, roughness:0.3, emissive:clr, emissiveIntensity:0.6});
+    const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+    arrow.position.copy(mpt);
+    // Point along curve tangent
+    const tan = pB.clone().sub(pA).normalize();
+    arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), tan);
+    arrow.renderOrder = 2;
+    arcGroup.add(arrow);
+});
+
+// Draw ADJ/IDENT arcs (thinner, different style)
+AI.forEach((c,idx)=>{
+    const ai=NI[c.a], bi=NI[c.b];
+    const pA = t2world(COORDS[ai][0], COORDS[ai][1]);
+    const pB = t2world(COORDS[bi][0], COORDS[bi][1]);
+    const color = c.type==='IDENT'?0xffdd44:0x44ddff;
+    const mesh = makeArcTube(pA,pB,color,0.35,0.015);
+    mesh.userData = {ci:idx, type:c.type};
+    arcGroup.add(mesh); allArcs.push(mesh);
+});
+
+// ============================================================
+// XIAOPEI ORBITING HIGHLIGHT
+// ============================================================
+// Draw prominent arrows from Xuzhou to Xiaopei's periodic images N and S
+const highlightGroup = new THREE.Group(); scene.add(highlightGroup);
+{
+    const xuI=NI['徐州'], xpI=NI['小沛'];
+    const pXu = t2world(COORDS[xuI][0], COORDS[xuI][1]);
+    // N image
+    const pXpN = t2world(COORDS[xpI][0], COORDS[xpI][1]+1);
+    // S image
+    const pXpS = t2world(COORDS[xpI][0], COORDS[xpI][1]-1);
+    // Draw thick highlighted arcs
+    const arcN = makeArcTube(pXu, pXpN, 0x00ffff, 0.8, 0.06);
+    arcN.userData = {ci:-1, type:'HL', note:'小沛←N 徐州 (img 0,+1)'};
+    highlightGroup.add(arcN);
+    const arcS = makeArcTube(pXu, pXpS, 0xff00ff, 0.8, 0.06);
+    arcS.userData = {ci:-2, type:'HL', note:'小沛←S 徐州 (img 0,-1)'};
+    highlightGroup.add(arcS);
+    // Labels
+    const mkLabel = (pos, txt, color)=>{
+        const cvs=document.createElement('canvas');cvs.width=256;cvs.height=64;
+        const ctx=cvs.getContext('2d');
+        ctx.fillStyle='rgba(0,0,0,0.85)';ctx.fillRect(8,4,240,56);
+        ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(8,4,240,56);
+        ctx.fillStyle='#fff';ctx.font='bold 28px "Noto Sans CJK SC",sans-serif';ctx.textAlign='center';
+        ctx.fillText(txt,128,44);
+        const tex=new THREE.CanvasTexture(cvs);tex.minFilter=THREE.LinearFilter;
+        const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false,depthWrite:false}));
+        sp.position.copy(pos);sp.scale.set(0.8,0.2,1);return sp;
+    };
+    highlightGroup.add(mkLabel(pXpN.clone().add(pXpN.clone().normalize().multiplyScalar(0.2)),'小沛(北) N img(0,+1)','#00ffff'));
+    highlightGroup.add(mkLabel(pXpS.clone().add(pXpS.clone().normalize().multiplyScalar(0.2)),'小沛(南) S img(0,-1)','#ff00ff'));
+    highlightGroup.add(mkLabel(pXu.clone().add(pXu.clone().normalize().multiplyScalar(0.25)),'徐州','#ffffff'));
+}
+
+// ============================================================
+// RAYCASTING
+// ============================================================
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hovered = null;
+const tooltip = document.getElementById('tooltip');
+const detail = document.getElementById('detail');
+const detailInner = document.getElementById('detail-inner');
+
+window.addEventListener('mousemove', e=>{
+    mouse.x=(e.clientX/W)*2-1; mouse.y=-(e.clientY/H)*2+1;
+    raycaster.setFromCamera(mouse,camera);
+    const hits = raycaster.intersectObjects(allArcs);
+    if(hovered){hovered.material.emissiveIntensity=0.5;hovered.material.opacity=hovered.userData._op||0.5;hovered=null;}
+    if(hits.length>0){
+        const obj=hits[0].object;
+        if(obj.userData.ci!==undefined){
+            hovered=obj;
+            obj.userData._op=obj.material.opacity;
+            obj.material.opacity=Math.min(1,obj.material.opacity+0.3);
+            obj.material.emissiveIntensity=1.5;
+            const ci=obj.userData.ci, tp=obj.userData.type;
+            let c,dname,err;
+            if(tp==='DIR'){c=DIR[ci];dname=c.d;err=c.e;}
+            else if(tp==='HL'){c=obj.userData;dname='HL';err=0;}
+            else {c=AI[ci];dname=tp;err=c.d;}
+            tooltip.style.display='block';
+            tooltip.style.left=(e.clientX+15)+'px'; tooltip.style.top=(e.clientY-40)+'px';
+            tooltip.innerHTML=`<b>${c.a||''} → ${c.b||''}</b> (${dname})<br>误差:${err}|Ep${c.ep||'?'}|点击看详情`;
+            document.body.style.cursor='pointer';
+        }
+    }else{tooltip.style.display='none';document.body.style.cursor='default';}
+});
+
+window.addEventListener('click', e=>{
+    if(e.target.closest('#panel')||e.target.closest('#toggle-btn')||e.target.closest('#detail'))return;
+    raycaster.setFromCamera(mouse,camera);
+    const hits=raycaster.intersectObjects(allArcs);
+    if(hits.length>0){
+        const obj=hits[0].object;
+        if(obj.userData.ci!==undefined){
+            const ci=obj.userData.ci, tp=obj.userData.type;
+            if(tp==='DIR') showDetail(DIR[ci], ci, 'DIR');
+            else if(tp!=='HL') showDetail(AI[ci], ci, tp);
+        }
+    }
+});
+
+// ============================================================
+// DETAIL + LIST
+// ============================================================
+function bvLink(ep,ts){
+    const bv=BV[ep]; if(!bv)return '#';
+    const m=Math.floor(ts/60), s=ts%60;
+    return `https://www.bilibili.com/video/${bv}?t=${Math.floor(ts)}`;
+}
+
+function showDetail(c,ci,tp){
+    detail.style.display='block'; detailInner.innerHTML='';
+    let html='';
+    if(tp==='DIR'){
+        html+=`<h4>${c.a} ←${c.d} ${c.b}</h4>`;
+        html+=`<div class="ts">Ep${c.ep} · ${c.note||''}</div>`;
+        const ec=c.e<30?'#0f0':c.e<60?'#fa0':'#f44';
+        html+=`<div>目标: <b>${c.d}</b> (${Math.round(DIRS[c.d]*180/Math.PI)}°) · 误差: <b style="color:${ec}">${c.e.toFixed(1)}°</b></div>`;
+        html+=`<div>周期像: <b>img(${(c.img[0]>=0?'+':'')+c.img[0]},${(c.img[1]>=0?'+':'')+c.img[1]})</b></div>`;
+        if(c.img[0]!==0||c.img[1]!==0){
+            html+=`<div style="color:#ff0;margin-top:3px">⬆ 通过<b>非零周期像</b>满足! ${c.a}与${c.b}在环面上共址,该像指向${c.d}方向 — 这是T²的关键机制</div>`;
+        }
+    }else if(tp==='ADJ'||tp==='IDENT'){
+        html+=`<h4>${c.a} ${tp==='IDENT'?'≡':'≈'} ${c.b}</h4>`;
+        html+=`<div class="ts">Ep${c.ep} · ${c.note||''}</div>`;
+        html+=`<div>距离: <b>${(c.d||0).toFixed(3)}</b>${c.d===0?' <span style="color:#0f0">完美!</span>':''}</div>`;
+    }
+    const link=bvLink(c.ep,c.ts);
+    if(link!=='#'){
+        const m=Math.floor(c.ts/60), s=c.ts%60;
+        html+=`<div style="margin-top:6px"><a href="${link}" target="_blank">▶ 在B站观看 Ep${c.ep} @ ${m}m${s}s</a></div>`;
+    }
+    detailInner.innerHTML=html;
+    // Highlight in list
+    document.querySelectorAll('.c-row').forEach(el=>el.classList.remove('selected'));
+    const row=document.querySelector(`.c-row[data-ci="${ci}"][data-tp="${tp}"]`);
+    if(row)row.classList.add('selected');
+}
+
+function buildList(filter='all'){
+    const lst=document.getElementById('clist'); let html='';
+    DIR.forEach((c,i)=>{
+        if(filter!=='all'&&filter!=='paradox'&&filter!=='base')return;
+        if(filter==='paradox'&&c.tag!=='paradox')return;
+        if(filter==='base'&&c.tag!=='base')return;
+        const ec=c.e<5?'#0f0':c.e<30?'#8f8':c.e<60?'#fa0':'#f44';
+        const istr=(c.img[0]!==0||c.img[1]!==0)?` <span class="img-tag">[${(c.img[0]>=0?'+':'')+c.img[0]},${(c.img[1]>=0?'+':'')+c.img[1]}]</span>`:'';
+        html+=`<div class="c-row" data-ci="${i}" data-tp="DIR" onclick="showDetail(DIR[${i}],${i},'DIR')">
+            <span class="err" style="color:${ec}">${c.e.toFixed(0)}°</span>
+            <b>${c.a}</b> ←${c.d} <b>${c.b}</b>${istr}
+            <div class="meta">Ep${c.ep}: ${c.note||''}</div></div>`;
+    });
+    if(filter==='all'||filter==='adj'){
+        AI.forEach((c,i)=>{
+            const clr=(c.d||0)<0.01?'#0f0':'#ff0';
+            html+=`<div class="c-row" data-ci="${i}" data-tp="${c.type}" onclick="showDetail(AI[${i}],${i},'${c.type}')">
+                <span class="err" style="color:${clr}">d=${(c.d||0).toFixed(3)}</span>
+                <b>${c.a}</b> <span style="color:#888">${c.type==='IDENT'?'≡':'≈'}</span> <b>${c.b}</b>
+                <div class="meta">Ep${c.ep}: ${c.note||''}</div></div>`;
+        });
+    }
+    lst.innerHTML=html;
+}
+buildList();
+
+window.filter = function(f){
+    document.querySelectorAll('#panel .filters button').forEach(b=>b.classList.remove('active'));
+    document.getElementById('btn-'+f)?.classList.add('active');
+    buildList(f);
+};
+
+// Stats
+const dirc=DIR.length, okc=DIR.filter(c=>c.e<30).length, mean=DIR.reduce((s,c)=>s+c.e,0)/dirc;
+document.getElementById('s-dir').textContent=dirc;
+document.getElementById('s-ok').textContent=`${okc}/${dirc}`;
+document.getElementById('s-mean').textContent=mean.toFixed(1)+'°';
+
+// Panel toggle
+window.togglePanel = function(){
+    const p=document.getElementById('panel'), d=document.getElementById('detail');
+    const btn=document.getElementById('toggle-btn'), lg=document.getElementById('legend');
+    p.classList.toggle('hidden');
+    if(p.classList.contains('hidden')){d.classList.add('expanded');btn.classList.add('shifted');lg.classList.add('shifted');}
+    else{d.classList.remove('expanded');btn.classList.remove('shifted');lg.classList.remove('shifted');}
+};
+
+// Animation
+let selectedArc=null;
+function animate(){
+    requestAnimationFrame(animate);
+    controls.update();
+    // Pulse selected
+    if(selectedArc){
+        const p=Math.sin(Date.now()*0.005)*0.3+0.7;
+        selectedArc.material.opacity=p; selectedArc.material.emissiveIntensity=p*2;
+    }
+    renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+    const w=window.innerWidth, h=window.innerHeight;
+    camera.aspect=w/h; camera.updateProjectionMatrix();
+    renderer.setSize(w,h);
+});
+// Override showDetail to track selected arc
+const _showDetail=showDetail;
+showDetail=function(c,ci,tp){
+    _showDetail(c,ci,tp);
+    if(selectedArc){selectedArc.material.opacity=selectedArc.userData._op||0.5;selectedArc.material.emissiveIntensity=0.5;}
+    const arc=allArcs.find(a=>a.userData.ci===ci&&a.userData.type===tp);
+    if(arc){selectedArc=arc;arc.userData._op=arc.material.opacity;}
+};
+
+console.log('新三国 T² 非欧地图 v2 就绪');
+console.log(`地点:${NAMES.length} | DIR:${dirc} | 满足:${okc}/${dirc} | 误差均值:${mean.toFixed(1)}°`);
+</script>
+</body>
+</html>
